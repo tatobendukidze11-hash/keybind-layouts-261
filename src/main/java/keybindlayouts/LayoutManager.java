@@ -1,0 +1,77 @@
+package keybindlayouts;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.reflect.TypeToken;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class LayoutManager {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("keybindlayouts.json");
+    private static Map<String, Map<String, String>> layouts = new LinkedHashMap<>();
+
+    public static void load() {
+        try {
+            if (Files.exists(FILE)) {
+                try (Reader r = Files.newBufferedReader(FILE)) {
+                    Map<String, Map<String, String>> data = GSON.fromJson(r,
+                            new TypeToken<LinkedHashMap<String, LinkedHashMap<String, String>>>() {}.getType());
+                    if (data != null) layouts = data;
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static void write() {
+        try (Writer w = Files.newBufferedWriter(FILE)) {
+            GSON.toJson(layouts, w);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static Map<String, Map<String, String>> all() {
+        return layouts;
+    }
+
+    public static void saveCurrent(String name) {
+        Minecraft mc = Minecraft.getInstance();
+        Map<String, String> map = new LinkedHashMap<>();
+        for (KeyMapping kb : mc.options.keyMappings) {
+            map.put(kb.getName(), kb.saveString());
+        }
+        layouts.put(name, map);
+        write();
+    }
+
+    public static void apply(String name) {
+        Map<String, String> map = layouts.get(name);
+        if (map == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        for (KeyMapping kb : mc.options.keyMappings) {
+            String key = map.get(kb.getName());
+            if (key != null) {
+                kb.setKey(InputConstants.getKey(key));
+            }
+        }
+        KeyMapping.resetMapping();
+        mc.options.save();
+    }
+
+    public static void delete(String name) {
+        layouts.remove(name);
+        write();
+    }
+}
